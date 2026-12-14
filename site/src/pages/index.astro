@@ -3,6 +3,7 @@
 // it), the situation report, then the latest findings and how it works. Every number comes from the data layer.
 import "../styles/home.css";
 import Base from "../layouts/Base.astro";
+import BarSeg from "../components/BarSeg.astro";
 import JoinLine from "../components/JoinLine.astro";
 import MerkleHero from "../components/MerkleHero.astro";
 import Severity from "../components/Severity.astro";
@@ -10,7 +11,7 @@ import StateLabel from "../components/StateLabel.astro";
 import Person from "../components/Person.astro";
 import Time from "../components/Time.astro";
 import { IN_REVIEW_STATES, allPeopleIds, findings, graveyard, notices, policy, repo, snapshot, snapshotMissing, snapshotTime, tasks } from "../lib/data.ts";
-import { answeredPercent, workDone } from "../lib/work-done.ts";
+import { funnel, layoutBar, shareText, workDone } from "../lib/work-done.ts";
 import { spec } from "../components/shrincs/links.ts";
 import { noun, plural } from "../lib/format.ts";
 import { MODES } from "../lib/onboarding.ts";
@@ -56,19 +57,16 @@ const done = [
   { n: reviewsWritten, label: noun(reviewsWritten, "Review written", "Reviews written"), href: "/findings/", name: "reviews written",
     def: "Merged review records, of findings and of other records." },
 ];
-const progress = [
-  { key: "answered", n: work.answered, text: "answered" },
-  { key: "awaiting", n: work.awaiting, text: "answered, waiting for the outcome" },
-  { key: "open", n: work.open, text: "not answered yet" },
-  { key: "set-aside", n: work.setAside, text: "set aside" },
-].filter((p) => p.n > 0);
-// Bar segments in a 1000-unit box (no inline styles on the site): each at least 3 units wide, 2 units apart.
-let barX = 0;
-const bar = progress.map((p) => {
-  const w = Math.max(3, (p.n / Math.max(1, work.asked)) * 1000 - 2);
-  const seg = { key: p.key, x: barX.toFixed(1), w: w.toFixed(1) };
-  barX += w + 2;
-  return seg;
+// The funnel: each row breaks down the accent part of the row above. Bars are SVG boxes 1000 units wide (the site
+// allows no inline styles); every segment is also written out as text under its bar.
+const rows = funnel({
+  work, nothingFound, findingStates: merged.map((f) => f.state), inReviewStates: IN_REVIEW_STATES,
+  acceptedSeverities: accepted.map((f) => f.verified),
+}).map((r) => {
+  const parts = r.parts.map((p) => ({ ...p, share: shareText(p.n, r.total) }));
+  const drawn = parts.filter((p) => p.n > 0);
+  const segs = layoutBar(drawn);
+  return { ...r, parts, bar: drawn.map((p, k) => ({ ...p, ...segs[k]! })) };
 });
 
 const latest = accepted.slice(0, 5);
@@ -148,17 +146,23 @@ const shownNotices = notices.slice(0, 3);
           </li>
         ))}
       </ul>
-      {work.asked > 0 && (
-        <div class="work-progress" data-work-progress>
-          <svg class="work-bar" viewBox="0 0 1000 10" preserveAspectRatio="none" role="img" aria-label={`${answeredPercent(work)}% of the questions asked are answered`}>
-            {bar.map((p) => <rect class={`work-seg--${p.key}`} x={p.x} y="0" width={p.w} height="10" />)}
-          </svg>
-          <ul class="work-key">
-            {progress.map((p) => (
-              <li data-work-part={p.key}><span class={`work-swatch work-seg--${p.key}`} aria-hidden="true"></span><strong>{num(p.n)}</strong> {p.text}</li>
-            ))}
-          </ul>
-        </div>
+      {rows.length > 0 && (
+        <ol class="funnel" data-funnel aria-label="From questions asked to accepted findings">
+          {rows.map((r, depth) => (
+            <li class={`funnel-row funnel-row--${depth}`} data-funnel-row={r.key}>
+              {r.from && <p class="funnel-from"><span aria-hidden="true">↳ </span>{r.from}</p>}
+              <p class="funnel-head"><strong>{num(r.total)}</strong> {r.label}</p>
+              <svg class="work-bar" viewBox="0 0 1000 10" preserveAspectRatio="none" role="img" aria-label={`${num(r.total)} ${r.label}: ${r.parts.map((p) => `${num(p.n)} ${p.text}`).join("; ")}`}>
+                {r.bar.map((p) => <BarSeg tone={p.tone} x={p.x} w={p.w} label={`${num(p.n)} ${p.text} (${p.share})`} />)}
+              </svg>
+              <ul class="work-key">
+                {r.parts.map((p) => (
+                  <li data-funnel-part={p.key}><span class={`work-swatch work-seg--${p.tone}`} aria-hidden="true"></span><strong>{num(p.n)}</strong> {p.text} <span class="work-share">{p.share}</span></li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ol>
       )}
       <details class="fold home-defs">
         <summary>What each number counts</summary>
@@ -170,7 +174,7 @@ const shownNotices = notices.slice(0, 3);
             </div>
           ))}
         </dl>
-        <p>One question can produce several records, or none yet, so the columns do not add up to the questions asked. Set aside: paused, retired, or written for an earlier baseline.</p>
+        <p>Each bar breaks down the amber part of the bar above it. One question can produce several records, or none yet, and a finding can be filed without a question, so the second bar is not an exact part of the first. Set aside: paused, retired, or written for an earlier baseline. Under review: in-review, contested, escalated-review, maintainer-decision or reopened. Severity is the verified one.</p>
       </details>
     </section>
 

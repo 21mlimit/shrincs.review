@@ -305,11 +305,30 @@ test("work done: questions asked and answered, and what came back, with the spli
   expect(n.every((v) => Number.isInteger(v) && v >= 0)).toBe(true);
   expect(n[0]).toBeGreaterThan(0);
   expect(n[1]).toBeLessThanOrEqual(n[0]);
-  // The parts under the bar add up to the questions asked, and the first is the answered count.
-  const parts = (await sec.locator("[data-work-part] strong").allTextContents()).map((t) => Number(t.replace(/,/g, "")));
-  expect(parts.reduce((a, b) => a + b, 0)).toBe(n[0]);
-  if (n[1] > 0) await expect(sec.locator("[data-work-part='answered'] strong")).toHaveText(n[1].toLocaleString("en-US"));
-  await expect(sec.locator(".work-bar")).toHaveAttribute("aria-label", /% of the questions asked are answered$/);
+  // The funnel: up to four rows; in each the written parts add up to the row's total, and the first row is the questions asked.
+  const rows = sec.locator("[data-funnel-row]");
+  const keys = await rows.evaluateAll((els) => els.map((li) => li.getAttribute("data-funnel-row")));
+  expect(keys.length).toBeGreaterThanOrEqual(2);
+  expect(keys).toEqual(["questions", "records", "findings", "accepted"].slice(0, keys.length));
+  const toN = (t: string) => Number(t.replace(/,/g, ""));
+  for (let k = 0; k < keys.length; k++) {
+    const row = rows.nth(k);
+    const total = toN(await row.locator(".funnel-head strong").innerText());
+    const parts = (await row.locator("[data-funnel-part] strong").allTextContents()).map(toN);
+    expect(parts.reduce((a, b) => a + b, 0)).toBe(total);
+    expect(await row.locator("svg rect").count()).toBe(parts.filter((v) => v > 0).length);
+    await expect(row.locator("svg")).toHaveAttribute("aria-label", /\d/);
+    if (k === 0) expect(total).toBe(n[0]);
+  }
+  // The last row always lists the five severity levels, zero or not.
+  if (keys.includes("accepted")) expect(await rows.nth(3).locator("[data-funnel-part]").evaluateAll((els) => els.slice(0, 5).map((li) => li.getAttribute("data-funnel-part")))).toEqual(["critical", "high", "medium", "low", "informational"]);
+  // Elsewhere a part with a zero count is left out (the fixture has no answered question).
+  const answeredPart = rows.nth(0).locator("[data-funnel-part='answered'] strong");
+  if (n[1] > 0) await expect(answeredPart).toHaveText(n[1].toLocaleString("en-US"));
+  else await expect(answeredPart).toHaveCount(0);
+  // Each row starts further right than the one above: the block narrows.
+  const lefts = await rows.evaluateAll((els) => els.map((li) => Math.round(li.getBoundingClientRect().left)));
+  for (let k = 1; k < lefts.length; k++) expect(lefts[k]).toBeGreaterThan(lefts[k - 1]);
   // One row at desktop width, under the situation report.
   const tops = await cells.evaluateAll((els) => els.map((a) => Math.round(a.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
