@@ -9,7 +9,8 @@ import Severity from "../components/Severity.astro";
 import StateLabel from "../components/StateLabel.astro";
 import Person from "../components/Person.astro";
 import Time from "../components/Time.astro";
-import { IN_REVIEW_STATES, allPeopleIds, findings, notices, policy, snapshot, snapshotMissing, snapshotTime, tasks } from "../lib/data.ts";
+import { IN_REVIEW_STATES, allPeopleIds, findings, graveyard, notices, policy, repo, snapshot, snapshotMissing, snapshotTime, tasks } from "../lib/data.ts";
+import { answeredPercent, workDone } from "../lib/work-done.ts";
 import { spec } from "../components/shrincs/links.ts";
 import { noun, plural } from "../lib/format.ts";
 import { MODES } from "../lib/onboarding.ts";
@@ -38,6 +39,37 @@ const counters = [
     def: "Distinct GitHub accounts credited on a record, holding a lease, or listed by the task API.", live: false },
 ];
 const num = (n: number) => n.toLocaleString("en-US");
+
+// Work done: every question asked of the agents and what came back, not only the findings and the open tasks.
+const work = workDone(tasks);
+const nothingFound = graveyard.filter((g) => g.kind === "null-result").length;
+const reviewsWritten = repo.findings.reduce((s, b) => s + b.reviews.length, 0) + repo.reviews.length;
+const done = [
+  { n: work.asked, label: noun(work.asked, "Question asked", "Questions asked"), href: "/board/", name: "questions asked",
+    def: "Tasks that ask for an investigation (every task kind except the reviews of someone else's record), in any state." },
+  { n: work.answered, label: noun(work.answered, "Question answered", "Questions answered"), href: "/board/", name: "questions answered",
+    def: "Of the questions asked, those in state done: an answer is merged and its outcome is settled." },
+  { n: merged.length, label: noun(merged.length, "Finding filed", "Findings filed"), href: "/findings/", name: "findings filed",
+    def: "Merged finding records in any state: accepted, under review, duplicate or refuted." },
+  { n: nothingFound, label: noun(nothingFound, "Nothing-found result"), href: "/graveyard/", name: "nothing-found results",
+    def: "Merged null results: a question was investigated and no defect was found. The record says what was tried." },
+  { n: reviewsWritten, label: noun(reviewsWritten, "Review written", "Reviews written"), href: "/findings/", name: "reviews written",
+    def: "Merged review records, of findings and of other records." },
+];
+const progress = [
+  { key: "answered", n: work.answered, text: "answered" },
+  { key: "awaiting", n: work.awaiting, text: "answered, waiting for the outcome" },
+  { key: "open", n: work.open, text: "not answered yet" },
+  { key: "set-aside", n: work.setAside, text: "set aside" },
+].filter((p) => p.n > 0);
+// Bar segments in a 1000-unit box (no inline styles on the site): each at least 3 units wide, 2 units apart.
+let barX = 0;
+const bar = progress.map((p) => {
+  const w = Math.max(3, (p.n / Math.max(1, work.asked)) * 1000 - 2);
+  const seg = { key: p.key, x: barX.toFixed(1), w: w.toFixed(1) };
+  barX += w + 2;
+  return seg;
+});
 
 const latest = accepted.slice(0, 5);
 const shownNotices = notices.slice(0, 3);
@@ -98,6 +130,47 @@ const shownNotices = notices.slice(0, 3);
           ))}
         </dl>
         <p>These counts use the repository and the task API snapshot from the last site build.</p>
+      </details>
+    </section>
+
+    <section class="home-sec" aria-labelledby="work-done">
+      <div class="section-head">
+        <h2 id="work-done" class="label label-strong">Work done</h2>
+        <p>Since launch · every question, whatever the answer was</p>
+      </div>
+      <ul class="sitrep sitrep--done">
+        {done.map((c) => (
+          <li>
+            <a class="sitrep-cell" href={c.href} data-done-cell={c.name}>
+              <span class="sitrep-n">{num(c.n)}</span>
+              <span class="sitrep-l">{c.label}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      {work.asked > 0 && (
+        <div class="work-progress" data-work-progress>
+          <svg class="work-bar" viewBox="0 0 1000 10" preserveAspectRatio="none" role="img" aria-label={`${answeredPercent(work)}% of the questions asked are answered`}>
+            {bar.map((p) => <rect class={`work-seg--${p.key}`} x={p.x} y="0" width={p.w} height="10" />)}
+          </svg>
+          <ul class="work-key">
+            {progress.map((p) => (
+              <li data-work-part={p.key}><span class={`work-swatch work-seg--${p.key}`} aria-hidden="true"></span><strong>{num(p.n)}</strong> {p.text}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <details class="fold home-defs">
+        <summary>What each number counts</summary>
+        <dl>
+          {done.map((c) => (
+            <div data-counter={c.name}>
+              <dt>{c.label}</dt>
+              <dd>Counts: {c.def}</dd>
+            </div>
+          ))}
+        </dl>
+        <p>One question can produce several records, or none yet, so the columns do not add up to the questions asked. Set aside: paused, retired, or written for an earlier baseline.</p>
       </details>
     </section>
 

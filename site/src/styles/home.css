@@ -45,6 +45,17 @@
   .sitrep-cell:focus-visible { outline-offset: -2px; }
   .sitrep-n { font-family: var(--font-mono); font-size: 34px; line-height: 1.1; font-weight: 600; }
   .sitrep-l { font-size: 15px; line-height: 1.5; font-weight: 600; }
+  /* Work done: the same counter row, then one bar that splits the questions asked by where they stand. The answered
+     part carries the accent; the rest are greys. The key under it repeats every number as text. */
+  .work-progress { margin-top: 14px; }
+  .work-bar { display: block; width: 100%; height: 10px; }
+  .work-seg--answered { background: var(--color-accent); fill: var(--color-accent); }
+  .work-seg--awaiting { background: var(--color-graphic); fill: var(--color-graphic); }
+  .work-seg--open { background: var(--color-line-strong); fill: var(--color-line-strong); }
+  .work-seg--set-aside { background: var(--color-spent); fill: var(--color-spent); }
+  .work-key { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 14.5px; line-height: 1.5; color: var(--color-muted); }
+  .work-key strong { font-family: var(--font-mono); font-weight: 600; color: var(--color-ink); }
+  .work-swatch { display: inline-block; width: 10px; height: 10px; margin-right: 8px; }
   /* What each number counts: the shared fold (.fold), then definition rows. */
   .home-defs { margin-top: 14px; font-size: 14.5px; color: var(--color-muted); }
   .home-defs dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 8px 0 0; border-top: 1px solid var(--color-line); }
